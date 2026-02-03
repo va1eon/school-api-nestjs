@@ -1,7 +1,6 @@
 import { INestApplication, Logger } from '@nestjs/common'
 import { ConfigService } from '@nestjs/config'
 import { NestFactory } from '@nestjs/core'
-import { ThrottlerGuard } from '@nestjs/throttler'
 import compression from 'compression'
 import helmet from 'helmet'
 
