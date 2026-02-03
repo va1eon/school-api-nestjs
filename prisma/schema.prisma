@@ -1,0 +1,187 @@
+generator client {
+  provider     = "prisma-client"
+  output       = "./generated"
+  moduleFormat = "cjs"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ============================================================================
+// ENUMS
+// ============================================================================
+
+enum UserStatus {
+  PENDING /// Создан, email не подтверждён
+  ACTIVE /// Активен
+  BLOCKED /// Заблокирован администратором
+}
+
+enum Gender {
+  MALE /// Мужской
+  FEMALE /// Женский
+}
+
+enum EntityType {
+  USER /// Пользователь
+  PROFILE /// Профиль
+  ROLE /// Роль
+  USER_ROLE /// Связь пользователь-роль
+  REFRESH_TOKEN /// Refresh токен
+}
+
+// ============================================================================
+// MODELS
+// ============================================================================
+
+/// Пользователь
+model User {
+  id            String     @id @default(uuid()) @db.Uuid
+  email         String     @unique @db.VarChar(254)
+  password      String     @db.VarChar(255) // хеш пароля (argon2 / bcrypt)
+  status        UserStatus @default(PENDING)
+  emailVerified Boolean    @default(false) @map("email_verified")
+  lastLoginAt   DateTime?  @map("last_login_at")
+  deletedAt     DateTime?  @map("deleted_at")
+
+  // Relations
+  profile           Profile?       @relation("UserToProfile")
+  roles             UserRole[]     @relation("UserToUserRoles")
+  assignedUserRoles UserRole[]     @relation("UserAssignedUserRoles")
+  refreshTokens     RefreshToken[] @relation("UserToRefreshTokens")
+  activityLogs      ActivityLog[]  @relation("UserToActivityLogs")
+
+  // Timestamps
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@index([status])
+  @@index([createdAt])
+  @@index([deletedAt])
+  @@map("users")
+}
+
+/// Роль
+model Role {
+  id          String  @id @default(uuid()) @db.Uuid
+  name        String  @unique @db.VarChar(50)
+  level       Int     @default(0) // уровень иерархии (0 = базовый)
+  isSystem    Boolean @default(false) @map("is_system")
+  description String? @db.Text
+
+  // Relations
+  users UserRole[] @relation("RoleToUserRoles")
+
+  // Timestamps
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@index([level])
+  @@map("roles")
+}
+
+/// Связь пользователя с ролью (many-to-many)
+model UserRole {
+  id           String  @id @default(uuid()) @db.Uuid
+  isActive     Boolean @default(true) @map("is_active")
+  assignedById String? @map("assigned_by") @db.Uuid
+
+  // Foreign keys
+  userId String @map("user_id") @db.Uuid
+  roleId String @map("role_id") @db.Uuid
+
+  // Relations
+  user       User  @relation("UserToUserRoles", fields: [userId], references: [id], onDelete: Cascade)
+  role       Role  @relation("RoleToUserRoles", fields: [roleId], references: [id], onDelete: Cascade)
+  assignedBy User? @relation("UserAssignedUserRoles", fields: [assignedById], references: [id])
+
+  // Timestamps
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@unique([userId, roleId])
+  @@index([userId])
+  @@index([roleId])
+  @@index([userId, isActive])
+  @@map("user_roles")
+}
+
+/// Профиль
+model Profile {
+  id          String    @id @default(uuid()) @db.Uuid
+  userId      String    @unique @map("user_id") @db.Uuid
+  firstName   String    @map("first_name") @db.VarChar(100)
+  lastName    String    @map("last_name") @db.VarChar(100)
+  middleName  String?   @map("middle_name") @db.VarChar(100)
+  phone       String?   @unique @db.VarChar(20)
+  dateOfBirth DateTime? @map("birth_date") @db.Date
+  avatarUrl   String?   @map("avatar_url") @db.VarChar(500)
+  gender      Gender?
+  address     String?   @db.Text
+  bio         String?   @db.Text
+  deletedAt   DateTime? @map("deleted_at")
+
+  // Relations
+  user User @relation("UserToProfile", fields: [userId], references: [id], onDelete: Cascade)
+
+  // Timestamps
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@index([lastName, firstName])
+  @@map("profiles")
+}
+
+/// Refresh токен для JWT аутентификации
+model RefreshToken {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @map("user_id") @db.Uuid
+  token     String    @unique @db.VarChar(500)
+  userAgent String?   @map("user_agent") @db.VarChar(500)
+  ipAddress String?   @map("ip_address") @db.VarChar(45) // IPv4 или IPv6
+  revokedAt DateTime? @map("revoked_at")
+  expiresAt DateTime  @map("expires_at")
+
+  // Relations
+  user User @relation("UserToRefreshTokens", fields: [userId], references: [id], onDelete: Cascade)
+
+  // Timestamp
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@index([revokedAt])
+  @@map("refresh_tokens")
+}
+
+/// Лог активности пользователей
+model ActivityLog {
+  id        String      @id @default(uuid()) @db.Uuid
+  action    String      @db.VarChar(50) // например: "user.login", "role.assign"
+  entity    EntityType?
+  entityId  String?     @map("entity_id") @db.VarChar(100)
+  success   Boolean     @default(true)
+  error     String?     @db.Text
+  ipAddress String?     @map("ip_address") @db.VarChar(45)
+  userAgent String?     @map("user_agent") @db.Text
+  oldData   Json?       @map("old_data")
+  newData   Json?       @map("new_data")
+  changes   Json? // разница между old и new
+  metadata  Json? // дополнительные данные
+
+  // Foreign key
+  userId String? @map("user_id") @db.Uuid
+
+  // Relations
+  user User? @relation("UserToActivityLogs", fields: [userId], references: [id], onDelete: SetNull)
+
+  // Timestamp
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([userId, createdAt])
+  @@index([entity, entityId])
+  @@index([action, createdAt])
+  @@index([createdAt])
+  @@map("activity_logs")
+}

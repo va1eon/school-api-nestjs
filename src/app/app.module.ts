@@ -5,6 +5,7 @@ import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler'
 
 import { globalValidationPipe, ThrottleConfigService } from '@/common'
 import { appConfig, databaseConfig, jwtConfig, validate } from '@/config'
+import { PrismaModule } from '@/modules/prisma/prisma.module'
 
 import { AppController } from './app.controller'
 
@@ -25,6 +26,8 @@ import { AppController } from './app.controller'
 			imports: [ConfigModule],
 			useClass: ThrottleConfigService,
 		}),
+
+		PrismaModule,
 	],
 	controllers: [AppController],
 	providers: [
