@@ -4,7 +4,7 @@ import { APP_GUARD, APP_PIPE } from '@nestjs/core'
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler'
 
 import { globalValidationPipe, ThrottleConfigService } from '@/common'
-import { appConfig, databaseConfig, jwtConfig, validationSchema } from '@/config'
+import { appConfig, databaseConfig, jwtConfig, validate } from '@/config'
 
 import { AppController } from './app.controller'
 
@@ -14,7 +14,7 @@ import { AppController } from './app.controller'
 		ConfigModule.forRoot({
 			isGlobal: true,
 			load: [appConfig, jwtConfig, databaseConfig],
-			validationSchema,
+			validate,
 			validationOptions: {
 				abortEarly: true,
 			},
