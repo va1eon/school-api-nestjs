@@ -1,9 +1,21 @@
-import { NestFactory } from '@nestjs/core'
+import { Logger } from '@nestjs/common'
 
-import { AppModule } from './app.module'
+import { AppFactory } from '@/app'
 
 async function bootstrap() {
-	const app = await NestFactory.create(AppModule)
-	await app.listen(process.env.PORT ?? 3000)
+	const logger = new Logger('Bootstrap')
+	const factory = new AppFactory()
+
+	const { app, port, apiPrefix, nodeEnv } = await factory.create()
+
+	app.enableShutdownHooks()
+	await app.listen(port)
+
+	logger.log(`🚀 Application running on: http://localhost:${port}/${apiPrefix}`)
+	logger.log(`🌍 Environment: ${nodeEnv}`)
 }
-bootstrap()
+
+bootstrap().catch(error => {
+	console.error('❌ Failed to start application:', error)
+	process.exit(1)
+})
